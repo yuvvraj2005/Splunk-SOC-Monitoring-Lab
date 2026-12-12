@@ -1,0 +1,11 @@
+index=main sourcetype=linux_secure earliest=-30m latest=now
+("Failed password" OR "Accepted")
+| rex field=_raw "Failed password for (invalid user )?(?<failed_user>\S+) from (?<failed_ip>\d+\.\d+\.\d+\.\d+)"
+| rex field=_raw "Accepted \S+ for (?<success_user>\S+) from (?<success_ip>\d+\.\d+\.\d+\.\d+)"
+| eval src_ip=coalesce(failed_ip,success_ip)
+| eval username=coalesce(failed_user,success_user)
+| eval event_type=if(isnotnull(failed_ip),"Failed Login","Successful Login")
+| sort 0 _time
+| streamstats time_window=10m count(eval(event_type="Failed Login")) as recent_failures by src_ip
+| where event_type="Successful Login" AND recent_failures>=5
+| table _time src_ip username recent_failures event_type
